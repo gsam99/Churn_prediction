@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live churn predictor</title>
+<meta name="description" content="Change an energy customer's details and watch their risk of leaving update live.">
+<style>
+@font-face{font-family:Grotesk;src:url(/static/space-grotesk-latin.woff2);font-weight:300 700}
+@font-face{font-family:DM;src:url(/static/dm-sans-latin.woff2);font-weight:100 1000}
+:root{--sky:#6a5ae0;--sky2:#5546c2;--plum:#2e1633;--plum2:#432250;--lit:#ffc83d;--off:#6b4a78;--cream:#ffe9dc;--hot:#ff6b3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--plum);color:var(--cream);font:16px/1.5 DM,system-ui,sans-serif}
+h1,h2,output,.big{font-family:Grotesk,system-ui,sans-serif;line-height:1.05;margin:0}
+a{color:var(--lit)}
+.wrap{max-width:1180px;margin:auto;padding:0 max(20px,4vw)}
+.top{background:linear-gradient(var(--sky),var(--sky2));padding-top:36px}
+h1{font-size:clamp(32px,5vw,50px);color:#fff;max-width:16ch}
+#mini{display:none}
+.scene{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:40px;align-items:end}
+.say{padding-bottom:36px;color:#fff}
+.big{font-size:clamp(84px,13vw,150px);font-weight:700;margin-top:24px}
+.say p{margin:6px 0 0;font-size:18px;max-width:34ch}
+.tag{display:inline-block;margin-top:16px;padding:6px 14px;border-radius:99px;background:var(--plum);color:var(--cream);font-weight:600}
+.tag.hot{background:var(--hot);color:var(--plum)}
+.block{background:var(--plum);padding:22px 22px 26px;border-radius:14px 14px 0 0;display:grid;grid-template-columns:repeat(10,1fr);gap:clamp(5px,1vw,10px)}
+.block i{aspect-ratio:1.25;border-radius:3px;background:var(--lit);transition:background .35s}
+.block i.off{background:var(--off)}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:48px;padding-block:40px}
+h2{font-size:26px;margin-bottom:18px}
+.presets{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:26px}
+button{font:600 15px DM,system-ui,sans-serif;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--plum2);color:var(--cream);cursor:pointer}
+button:hover{background:#5a3169}
+:focus-visible{outline:3px solid var(--lit);outline-offset:3px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 32px}
+label.f{display:grid;grid-template-columns:1fr auto;gap:0 10px}
+output{font-size:18px;color:var(--lit);font-weight:700}
+input[type=range]{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--lit);cursor:pointer}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}
+legend{padding:0;margin-bottom:8px}
+fieldset label{position:relative;display:grid;place-items:center;min-height:44px;min-width:52px;padding:0 14px;border-radius:10px;background:var(--plum2);cursor:pointer;font-weight:600}
+fieldset input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+fieldset label:has(:checked){background:var(--lit);color:var(--plum)}
+fieldset label:has(:focus-visible){outline:3px solid var(--lit);outline-offset:3px}
+.why{list-style:none;margin:0;padding:0;display:grid;gap:14px;min-height:280px;align-content:start}
+.why li{display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.why b{font-family:Grotesk,sans-serif}
+.why span{grid-column:1/-1;height:12px;border-radius:3px;background:#8f80f5;justify-self:start;transition:width .3s}
+.why .up span{background:var(--hot)}
+.note{color:#d9bfcb;font-size:15px;max-width:62ch}
+.foot{background:var(--plum2);padding-block:32px}
+.foot .wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 48px}
+.foot p{margin:0;max-width:62ch}
+@media(max-width:820px){.scene,.main,.foot .wrap{grid-template-columns:minmax(0,1fr)}.scene{gap:0}.say{padding-bottom:20px}.block{grid-template-columns:repeat(20,1fr);gap:4px;padding:14px}.block i{aspect-ratio:1}body{padding-bottom:64px}#mini{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;padding:12px 20px max(12px,env(safe-area-inset-bottom));background:var(--sky2);color:#fff;font-weight:600}#mini b{font:700 28px/1 Grotesk,sans-serif}#mini div{height:14px;border-radius:3px;background:var(--lit);overflow:hidden}#mini i{display:block;height:100%;background:var(--plum);transition:width .3s}}
+@media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="scene">
+    <div class="say"><h1>Will this customer leave?</h1><div aria-live="polite"><div class="big" id="risk">…</div><p id="line">Waking the model up.</p><span class="tag" id="tag" hidden></span></div></div>
+    <div class="block" id="block" aria-hidden="true"></div>
+  </div>
+</div></header>
+<main class="wrap main">
+  <section>
+    <h2>Change the customer</h2>
+    <div class="presets" id="presets"></div>
+    <form id="form"></form>
+  </section>
+  <section>
+    <h2>What is moving the risk</h2>
+    <ul class="why" id="why"></ul>
+    <p class="note">Each bar compares this customer with a typical one, changing one detail at a time. It shows what the model has learned, not what causes people to leave.</p>
+  </section>
+</main>
+<footer class="foot"><div class="wrap">
+  <p id="score"></p>
+  <p>Trained on an anonymised 2015 energy dataset from BCG's job simulation. This is a demo and shouldn't be used to make decisions about real people. Nothing you enter is stored. <a href="/docs">API docs</a> · <a href="https://github.com/gsam99/Churn_prediction/tree/main/live">Code</a></p>
+</div></footer>
+<div id="mini" aria-hidden="true"><b></b><div><i></i></div></div>
+<script>
+{
+const $=id=>document.getElementById(id), n0=v=>Math.round(v).toLocaleString('en');
+// Usage, margin and power span several orders of magnitude, so those sliders move on a log scale.
+const fields=[
+ ['years_customer','Years as a customer',1,13,.5,v=>v],
+ ['months_to_renewal','Months until contract ends',0,16,1,v=>v],
+ ['price_change_pct','Price change over the year',-20,20,1,v=>(v>0?'+':'')+v+'%'],
+ ['yearly_kwh','Yearly use',100,2e6,'log',v=>n0(v)+' kWh'],
+ ['last_month_kwh','Use last month',1,2e5,'log',v=>n0(v)+' kWh'],
+ ['max_power_kw','Contracted power',3,300,'log',v=>n0(v)+' kW'],
+ ['net_margin','Total net margin',1,5000,'log',v=>n0(v)],
+ ['power_margin','Margin on power',0,120,1,v=>v]];
+const names=Object.fromEntries(fields.map(f=>[f[0],f[1]])); names.channel='Sales channel';
+const presets={
+ 'Typical customer':null,
+ 'High-risk customer':{years_customer:2.5,months_to_renewal:11,price_change_pct:-2,yearly_kwh:14000,last_month_kwh:1400,max_power_kw:11,net_margin:500,power_margin:50,channel:'A'},
+ 'Loyal household':{years_customer:9,months_to_renewal:10,price_change_pct:-3,yearly_kwh:9000,last_month_kwh:700,max_power_kw:11,net_margin:90,power_margin:12,channel:'C'},
+ 'Large business':{years_customer:5,months_to_renewal:6,price_change_pct:0,yearly_kwh:600000,last_month_kwh:52000,max_power_kw:120,net_margin:1500,power_margin:25,channel:'B'}};
+const form=$('form'), els={};
+for(const [k,label,lo,hi,step,show] of fields){
+  const log=step==='log', l=document.createElement('label'); l.className='f';
+  l.innerHTML='<span></span><output></output><input type="range">'; l.children[0].textContent=label;
+  const out=l.children[1], r=l.children[2]; r.id=k;
+  r.min=log?0:lo; r.max=log?200:hi; r.step=log?1:step;
+  let exact=null; // keep a preset's exact value until the slider is moved
+  const val=()=>exact??(log?Math.round(lo*(hi/lo)**(r.value/200)):+r.value);
+  const paint=()=>{out.textContent=show(val());r.setAttribute('aria-valuetext',show(val()))};
+  r.oninput=()=>{exact=null;paint();ask()};
+  els[k]={get:val,set:v=>{r.value=log?200*Math.log(Math.max(v,lo)/lo)/Math.log(hi/lo):v;exact=v;paint()}};
+  form.append(l);
+}
+for(const [k,opts] of [['channel',['A','B','C','Other']]]){
+  const f=document.createElement('fieldset'); f.innerHTML='<legend></legend>'; f.firstChild.textContent=names[k];
+  for(const o of opts){const l=document.createElement('label'),i=document.createElement('input');i.type='radio';i.name=k;i.value=o;i.id=k+'-'+o;i.onchange=()=>ask();l.append(i,o[0].toUpperCase()+o.slice(1));f.append(l)}
+  els[k]={get:()=>form.elements[k].value,set:v=>{form.elements[k].value=v}};
+  form.append(f);
+}
+form.onsubmit=e=>e.preventDefault();
+// Windows go dark in a fixed scattered order, so small changes flip only a few.
+const block=$('block'), order=[...Array(100).keys()].sort((a,b)=>(a*37+11)%101-(b*37+11)%101);
+for(let i=0;i<100;i++)block.append(document.createElement('i'));
+let info,timer,ctl;
+function ask(wait=90){clearTimeout(timer);timer=setTimeout(run,wait)}
+async function run(){
+  ctl?.abort(); const mine=ctl=new AbortController();
+  try{
+    const r=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},signal:mine.signal,
+      body:JSON.stringify(Object.fromEntries(Object.entries(els).map(([k,e])=>[k,e.get()])))});
+    if(!r.ok)throw Error(r.status);
+    draw(await r.json());
+  }catch(e){if(e.name!=='AbortError'){$('line').textContent="Couldn't reach the model. Move a slider to try again.";$('tag').hidden=true}}
+}
+function draw(d){
+  const pct=d.probability*100, dark=Math.round(pct), times=d.probability/info.base_rate;
+  $('risk').textContent=(pct<10?pct.toFixed(1):dark)+'%';
+  $('mini').querySelector('b').textContent=$('risk').textContent; $('mini').querySelector('i').style.width=pct+'%';
+  $('line').textContent=`About ${dark} in 100 customers like this would leave, ${times>1.15?times.toFixed(1)+' times the average':times<.87?'below the average':'close to the average'} of ${(info.base_rate*100).toFixed(1)}%.`;
+  $('tag').hidden=false; $('tag').textContent=d.flagged?'Worth contacting':'No action needed'; $('tag').className='tag'+(d.flagged?' hot':'');
+  order.forEach((w,i)=>block.children[w].className=i<dark?'off':'');
+  const top=d.effects.slice(0,6), m=Math.max(5,...top.map(e=>Math.abs(e.points)));
+  $('why').replaceChildren(...top.map(e=>{const li=document.createElement('li');li.className=e.points>0?'up':'';
+    const a=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
+    a.textContent=names[e.feature];b.textContent=(e.points>0?'+':'−')+Math.abs(e.points).toFixed(1)+' points';s.style.width=Math.abs(e.points)/m*100+'%';li.append(a,b,s);return li}));
+  if(!top.length){const li=document.createElement('li');li.textContent='Nothing yet: this is the typical customer. Move a slider to see its effect.';$('why').append(li)}
+}
+function load(p){for(const k in els)els[k].set(p[k]);ask(0)}
+(async()=>{
+  try{info=await (await fetch('/api/model')).json()}catch{$('line').textContent="Couldn't reach the model. Reload the page to try again.";return}
+  presets['Typical customer']=info.typical;
+  for(const name in presets){const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>load(presets[name]);$('presets').append(b)}
+  $('score').textContent=`How good is it? On ${n0(info.test_customers)} customers it had never seen, contacting the ${info.flagged} it flagged would have reached ${info.caught} of the ${info.test_churners} who left. Picking the same number at random would reach about ${Math.round(info.flagged*info.test_churners/info.test_customers)}.`;
+  load(presets['High-risk customer']);
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+{
+  "model": "gradient boosting",
+  "threshold": 0.1247,
+  "customers": 14606,
+  "test_customers": 2922,
+  "test_churners": 284,
+  "caught": 129,
+  "flagged": 590,
+  "recall": 0.454,
+  "precision": 0.219,
+  "base_rate": 0.097,
+  "pr_auc": 0.279,
+  "roc_auc": 0.702,
+  "brier": 0.0804,
+  "cross_validation": {
+    "logistic regression": {
+      "pr_auc": 0.158,
+      "roc_auc": 0.627
+    },
+    "random forest": {
+      "pr_auc": 0.256,
+      "roc_auc": 0.703
+    },
+    "gradient boosting": {
+      "pr_auc": 0.259,
+      "roc_auc": 0.702
+    }
+  },
+  "typical": {
+    "years_customer": 4.8,
+    "months_to_renewal": 6.9,
+    "yearly_kwh": 14139.0,
+    "last_month_kwh": 813.0,
+    "net_margin": 111.8,
+    "power_margin": 21.6,
+    "max_power_kw": 13.9,
+    "products": 1,
+    "price_change_pct": -3.5,
+    "channel": "A",
+    "gas": "no"
+  }
+}
