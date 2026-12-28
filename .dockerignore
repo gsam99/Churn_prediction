@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.env
+myenv
+venv
+.venv
+**/__pycache__
+**/mlruns
+**/mlflow.db
+Data
+tests
+*.ipynb

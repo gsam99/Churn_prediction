@@ -1,0 +1,5 @@
+-r requirements.txt
+mlflow==3.9.0
+optuna==4.7.0
+pytest==9.0.2
+httpx==0.28.1

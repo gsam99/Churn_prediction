@@ -1,0 +1,22 @@
+# virtual environments
+myenv/
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# IDE
+.idea/
+
+# secrets
+.env
+
+# MLflow run outputs
+mlruns/
+
+# Gradio "Flag" button output
+.gradio/

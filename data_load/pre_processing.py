@@ -31,11 +31,30 @@ def join_tables(df1,df2,merge_col):
     return df
 
 
-def data_pre_processing(client_data,price_data):
+def encode_has_gas(col):
+    # training CSV holds "t"/"f", the /predict API sends a bool
+    encoded=col.map({"t":1,"f":0,True:1,False:0})
+    if encoded.isna().any():
+        raise ValueError(f"Unexpected has_gas values: {col[encoded.isna()].unique().tolist()}")
+    return encoded.astype(int)
+
+
+def learn_categories(client_data):
+    """Common channel/origin values. Learned at training time and reused when serving."""
+    return {
+        "channel_sales": rare_samples_checking(client_data,"channel_sales"),
+        "origin_up": rare_samples_checking(client_data,"origin_up"),
+    }
+
+
+def data_pre_processing(client_data,price_data,categories):
+    """Build the feature table: exactly one row per customer id."""
+    client_data=client_data.copy()
+    price_data=price_data.copy()
     client_date_columns=["date_activ","date_end","date_modif_prod","date_renewal"]
     for d in client_date_columns:
         client_data[d]=pd.to_datetime(client_data[d],format='%Y-%m-%d')
-    client_data["has_gas"]=client_data["has_gas"].map({"t":1,"f":0})
+    client_data["has_gas"]=encode_has_gas(client_data["has_gas"])
     price_data["price_date"]=pd.to_datetime(price_data["price_date"],format='%Y-%m-%d')
     monthly_price=aggregate_fun(price_data,["id","price_date"],{
         "price_off_peak_var": "mean",
@@ -56,38 +75,25 @@ def data_pre_processing(client_data,price_data):
     prices_agg_monthly=cycles(prices_agg_monthly,"price_peak_var","price_mid_peak_var","monthly_mean")
     prices_agg_monthly=cycles(prices_agg_monthly,"price_off_peak_var","price_mid_peak_var","monthly_mean")
     prices_agg_monthly=cycles(prices_agg_monthly,"price_off_peak_fix","price_peak_fix","monthly_mean")
-    prices_agg_monthly=cycles(prices_agg_monthly,"price_off_peak_fix","price_peak_fix","monthly_mean")
+    prices_agg_monthly=cycles(prices_agg_monthly,"price_peak_fix","price_mid_peak_fix","monthly_mean")
     prices_agg_monthly=cycles(prices_agg_monthly,"price_off_peak_fix","price_mid_peak_fix","monthly_mean")
     prices_agg_monthly.drop(columns=["price_date","price_off_peak_var","price_peak_var","price_mid_peak_var","price_off_peak_fix","price_peak_fix","price_mid_peak_fix"],inplace=True)
+    # Collapse the ~12 monthly rows to one per customer (largest monthly gap). Joining them
+    # back as they are repeats each customer ~12 times and leaks customers across the split.
+    prices_agg_monthly=prices_agg_monthly.groupby("id").max().reset_index()
+    prices_agg_monthly=prices_agg_monthly.rename(columns=lambda c:c.replace("monthly_mean","monthly_max_"))
     final_data=join_tables(final_data,prices_agg_monthly,"id")
+    if final_data["id"].duplicated().any():
+        raise ValueError("Expected one row per customer id after pre-processing")
     final_data["Tenure"]=((final_data["date_end"]-final_data["date_activ"]).dt.days//365)
 
-    dummies = pd.get_dummies(final_data["channel_sales"], dtype=int)
-    rare_cats = rare_samples_checking(final_data, "channel_sales")
-    dummies = dummies[rare_cats]
-    final_data = pd.concat([final_data, dummies], axis=1)
-
-    dummies_origin = pd.get_dummies(final_data["origin_up"], prefix="origin_up", dtype=int)
-    rare_cats_origin = rare_samples_checking(final_data, "origin_up")
-    keep_cols = [f"origin_up_{c}" for c in rare_cats_origin]
-    dummies_origin = dummies_origin[keep_cols]
-    final_data=pd.concat([final_data,dummies_origin],axis=1)
+    # Fixed list from training: counting categories here would drop them all for one customer
+    for c in categories["channel_sales"]:
+        final_data[c]=(final_data["channel_sales"]==c).astype(int)
+    for c in categories["origin_up"]:
+        final_data[f"origin_up_{c}"]=(final_data["origin_up"]==c).astype(int)
 
     final_data=final_data.drop(columns=["channel_sales","origin_up"])
     final_data=final_data.drop(columns=["date_activ","date_end","date_modif_prod","date_renewal"])
-    final_data.to_csv("D:\\Projects\\Churn_prediction_model\\Data\\final_data.csv",index=False)
-
-
-
-
 
     return final_data
-
-
-#file_client_data="D:\\Projects\\Churn_prediction_model\\Data\\client_data.csv"
-#file_price_data="D:\\Projects\\Churn_prediction_model\\Data\\price_data.csv"
-#client_data=pd.read_csv(file_client_data)
-#price_data=pd.read_csv(file_price_data)
-#difference_data=data_pre_processing(client_data,price_data)
-#print(difference_data)
-
